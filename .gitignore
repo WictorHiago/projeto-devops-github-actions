@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Environment variables & local secrets
+.env
+.env.local
+.env.*.local
+enviroment/
+environment/
+environment
+
+# Logs
+*.log
+npm-debug.log*
+
+# Database (local SQLite)
+*.db
+*.sqlite
+*.sqlite3
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
