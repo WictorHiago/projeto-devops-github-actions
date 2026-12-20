@@ -7,10 +7,12 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "cross-env NODE_OPTIONS=\"--experimental-vm-modules --no-warnings\" jest"
+    "test": "cross-env NODE_OPTIONS=\"--experimental-vm-modules --no-warnings\" jest",
+    "test:cov": "npm test -- --coverage"
   },
   "jest": {
     "testEnvironment": "node",
+    "coverageProvider": "v8",
     "transform": {}
   },
   "dependencies": {
