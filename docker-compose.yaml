@@ -1,0 +1,41 @@
+services:
+  backend:
+    build: ./backend
+    image: ${DOCKERHUB_USERNAME:-local}/mini-uptime-backend:${IMAGE_TAG:-latest}
+    container_name: mini-uptime-backend
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - API_PORT=3000
+      - DB_PATH=/app/data/uptime.db
+    volumes:
+      - uptime_data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: 256
+
+  frontend:
+    build: ./frontend
+    image: ${DOCKERHUB_USERNAME:-local}/mini-uptime-frontend:${IMAGE_TAG:-latest}
+    container_name: mini-uptime-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 128m
+  
+  mock-api:
+    image: nginx:1.27-alpine
+    container_name: mini-uptime-mock-api
+    restart: unless-stopped
+    mem_limit: 64m
+
+
+volumes:
+  uptime_data:
