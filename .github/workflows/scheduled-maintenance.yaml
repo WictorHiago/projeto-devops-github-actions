@@ -1,0 +1,58 @@
+name: Manutenção Agendada na VPS
+
+on:
+  schedule:
+    # Roda todo domingo às 04:00 UTC (01:00 BRT)
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+jobs:
+  vps-maintenance:
+    name: Limpeza de Imagens e Health-Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Carregar chave SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Adicionar host da VPS ao known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Limpar imagens Docker antigas e checar saúde na VPS
+        run: |
+          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "
+            set -euo pipefail
+            echo '=== Limpando imagens Docker não utilizadas ==='
+            docker image prune -f
+
+            echo '=== Espaço em disco ==='
+            df -h /
+
+            if [ -f ~/mini-uptime/scripts/health-check.sh ]; then
+              echo '=== Validando saúde da aplicação ==='
+              bash ~/mini-uptime/scripts/health-check.sh http://localhost/api/health 5 3
+            else
+              echo 'Aplicação ainda não deployada em ~/mini-uptime.'
+            fi
+          "
+
+      - name: Notificar sucesso no Discord
+        if: success()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          bash scripts/notify.sh success "Manutenção semanal concluída na VPS (limpeza de imagens + health-check OK)."
+
+      - name: Notificar falha no Discord
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          bash scripts/notify.sh failure "Atenção: falha na manutenção agendada ou no health-check da VPS!"
