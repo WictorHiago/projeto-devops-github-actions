@@ -1,0 +1,73 @@
+name: CI - Pull Request
+
+on:
+  pull_request:
+    branches: [main, staging, develop]
+  workflow_dispatch:
+
+jobs:
+  backend-ci:
+    name: Backend - Testes e Auditoria
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Rodar testes unitários (Jest)
+        run: npm test
+
+      - name: Auditoria de segurança (dependências de produção)
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend-ci:
+    name: Frontend - Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar build de produção (Vite)
+        run: npm run build
+
+  docker-build-check:
+    name: Docker - Validar Build das Imagens
+    runs-on: ubuntu-latest
+    needs: [backend-ci, frontend-ci]
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Testar build da imagem Backend
+        run: docker build -t mini-uptime-backend:pr ./backend
+
+      - name: Testar build da imagem Frontend
+        run: docker build -t mini-uptime-frontend:pr ./frontend
