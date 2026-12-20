@@ -1,0 +1,112 @@
+name: CD - Build & Deploy na VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    name: Build & Push Docker Hub
+    runs-on: ubuntu-latest
+    outputs:
+      sha_tag: ${{ steps.meta.outputs.sha_tag }}
+      app_version: ${{ steps.meta.outputs.app_version }}
+
+    steps:
+      - name: Baixar codigo do repositorio
+        uses: actions/checkout@v4
+
+      - name: Gerar Tags (SHA curto e Sem Ver)
+        id: meta
+        run: |
+          SHA_TAG="sha-$(git rev-parse --short HEAD)"
+          APP_VERSION=$(node -p "require('./backend/package.json').version")
+          echo "sha_tag=$SHA_TAG" >> "$GITHUB_OUTPUT"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & Push - Backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/mini-uptime-backend:${{ steps.meta.outputs.sha_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/mini-uptime-backend:${{ steps.meta.outputs.app_version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/mini-uptime-backend:latest
+      - name: Build e Push - Frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/mini-uptime-frontend:${{ steps.meta.outputs.sha_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/mini-uptime-frontend:${{ steps.meta.outputs.app_version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/mini-uptime-frontend:latest
+
+  deploy-vps:
+    name: Deploy na VPS via SSH
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    environment: production
+
+    steps:
+      - name: baixar codigo do repositorio
+        uses: actions/checkout@v4
+
+      - name: Carregar chave SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Adicionar host da VPS ao known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Enviar docker-compose.yaml e scripts para a VPS
+        run: |
+          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "mkdir -p ~/mini-uptime/scripts"
+          scp docker-compose.yaml "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:~/mini-uptime/docker-compose.yaml"
+          scp scripts/*.sh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:~/mini-uptime/scripts/"
+
+      - name: Atualizar containers e validar health-check na VPS
+        run: |
+          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "
+            set -euo pipefail
+            cd ~/mini-uptime
+            export DOCKERHUB_USERNAME='${{ secrets.DOCKERHUB_USERNAME }}'
+            export IMAGE_TAG='${{ needs.build-and-push.outputs.sha_tag }}'
+            export FRONTEND_PORT='80'
+
+            docker compose pull backend frontend mock-api
+            docker compose up -d --remove-orphans
+            bash scripts/health-check.sh http://localhost/api/health 12 5
+          "
+      
+      - name: Notificar sucesso no Discord
+        if: success()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          bash scripts/notify.sh success "Deploy v${{ needs.build-and-push.outputs.app_version }} (${{ needs.build-and-push.outputs.sha_tag }}) concluído na VPS!"
+
+      - name: Notificar falha no Discord
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          bash scripts/notify.sh failure "Falha no deploy (${{ needs.build-and-push.outputs.sha_tag }}) na VPS. Verifique o GitHub Actions."
