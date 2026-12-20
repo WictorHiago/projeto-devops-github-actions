@@ -83,18 +83,41 @@ jobs:
           scp docker-compose.yaml "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:~/mini-uptime/docker-compose.yaml"
           scp scripts/*.sh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:~/mini-uptime/scripts/"
 
-      - name: Atualizar containers e validar health-check na VPS
+      - name: Atualizar containers e validar health-check na VPS (com rollback)
         run: |
           ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "
             set -euo pipefail
             cd ~/mini-uptime
             export DOCKERHUB_USERNAME='${{ secrets.DOCKERHUB_USERNAME }}'
-            export IMAGE_TAG='${{ needs.build-and-push.outputs.sha_tag }}'
             export FRONTEND_PORT='80'
+            NEW_TAG='${{ needs.build-and-push.outputs.sha_tag }}'
+            PREV_TAG=''
 
+            if [ -f .last_good_tag ]; then
+              PREV_TAG=\$(cat .last_good_tag)
+            fi
+
+            export IMAGE_TAG=\"\$NEW_TAG\"
             docker compose pull backend frontend mock-api
             docker compose up -d --remove-orphans
-            bash scripts/health-check.sh http://localhost/api/health 12 5
+
+            if bash scripts/health-check.sh http://localhost/api/health 12 5; then
+              echo \"\$NEW_TAG\" > .last_good_tag
+              echo \"Deploy OK! Tag estável salva: \$NEW_TAG\"
+            else
+              echo \"ERRO: Health-check falhou para \$NEW_TAG!\"
+              if [ -n \"\$PREV_TAG\" ] && [ \"\$PREV_TAG\" != \"\$NEW_TAG\" ]; then
+                echo \"Executando rollback automático para: \$PREV_TAG\"
+                export IMAGE_TAG=\"\$PREV_TAG\"
+                docker compose pull backend frontend mock-api
+                docker compose up -d --remove-orphans
+                bash scripts/health-check.sh http://localhost/api/health 12 5
+                echo \"Rollback para \$PREV_TAG concluído. Aplicação restaurada!\"
+              else
+                echo \"Nenhuma tag estável anterior encontrada para rollback.\"
+              fi
+              exit 1
+            fi
           "
       
       - name: Notificar sucesso no Discord
@@ -109,4 +132,4 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          bash scripts/notify.sh failure "Falha no deploy (${{ needs.build-and-push.outputs.sha_tag }}) na VPS. Verifique o GitHub Actions."
+          bash scripts/notify.sh failure "Falha no deploy (${{ needs.build-and-push.outputs.sha_tag }}) na VPS. Rollback automático acionado — verifique o GitHub Actions."
