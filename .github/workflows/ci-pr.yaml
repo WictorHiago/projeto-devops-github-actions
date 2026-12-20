@@ -66,6 +66,9 @@ jobs:
       - name: Baixar código do repositório
         uses: actions/checkout@v4
 
+      - name: Validar sintaxe do docker-compose.yaml
+        run: docker compose config -q
+
       - name: Testar build da imagem Backend
         run: docker build -t mini-uptime-backend:pr ./backend
 
