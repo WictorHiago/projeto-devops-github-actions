@@ -3,6 +3,8 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Globe,
   Plus,
@@ -129,6 +131,7 @@ function StatCard({ label, value, icon: Icon, accent }) {
 export default function App() {
   const [monitors, setMonitors] = useState(INITIAL_MOCK_MONITORS)
   const [incidents, setIncidents] = useState(INITIAL_MOCK_INCIDENTS)
+  const [showIncidents, setShowIncidents] = useState(false)
   const [isDemoMode, setIsDemoMode] = useState(true)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -333,6 +336,8 @@ export default function App() {
             className="mt-3 flex flex-col gap-3 sm:flex-row"
           >
             <input
+              id="monitor-name"
+              name="name"
               type="text"
               placeholder="Nome (ex: API Produção)"
               value={name}
@@ -340,6 +345,8 @@ export default function App() {
               className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none"
             />
             <input
+              id="monitor-url"
+              name="url"
               type="text"
               placeholder="URL (ex: https://api.github.com)"
               value={url}
@@ -456,40 +463,62 @@ export default function App() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <AlertTriangle className="h-4 w-4 text-rose-500" />
-            Histórico Recente de Quedas
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <AlertTriangle className="h-4 w-4 text-rose-500" />
+              Histórico Recente de Quedas ({incidents.length})
+            </h2>
 
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-            {incidents.length === 0 ? (
-              <p className="p-5 text-sm text-slate-500">
-                Nenhuma queda registrada recentemente.
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {incidents.map((inc) => (
-                  <li
-                    key={inc.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm transition-colors hover:bg-slate-50"
-                  >
-                    <div>
-                      <span className="font-medium text-slate-900">
-                        {inc.monitorName}
-                      </span>{' '}
-                      <span className="text-xs text-slate-500">({inc.url})</span>
-                      <p className="text-xs font-medium text-rose-600">
-                        {inc.message}
-                      </p>
-                    </div>
-                    <span className="text-xs text-slate-400">
-                      {inc.timestamp}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowIncidents((prev) => !prev)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-100"
+            >
+              {showIncidents ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  Fechar lista
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  Abrir lista
+                </>
+              )}
+            </button>
           </div>
+
+          {showIncidents && (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+              {incidents.length === 0 ? (
+                <p className="p-5 text-sm text-slate-500">
+                  Nenhuma queda registrada recentemente.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {incidents.map((inc) => (
+                    <li
+                      key={inc.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm transition-colors hover:bg-slate-50"
+                    >
+                      <div>
+                        <span className="font-medium text-slate-900">
+                          {inc.monitorName}
+                        </span>{' '}
+                        <span className="text-xs text-slate-500">({inc.url})</span>
+                        <p className="text-xs font-medium text-rose-600">
+                          {inc.message}
+                        </p>
+                      </div>
+                      <span className="text-xs text-slate-400">
+                        {inc.timestamp}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </section>
       </main>
     </div>

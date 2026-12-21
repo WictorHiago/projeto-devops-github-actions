@@ -99,6 +99,35 @@ export function recordCheck(db, monitorId, { status, httpCode, latencyMs, messag
   ).run(monitorId, status, httpCode, latencyMs, message, checkedAt)
 }
 
+const DEFAULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+const DEFAULT_MAX_DOWN_CHECKS = 15
+
+export function cleanOldCardsMonitors(
+  db,
+  maxAgeMs = DEFAULT_RETENTION_MS,
+  maxDownChecks = DEFAULT_MAX_DOWN_CHECKS
+) {
+  const cutoffIso = new Date(Date.now() - maxAgeMs).toISOString()
+  const byAgeResult = db
+    .prepare('DELETE FROM checks WHERE checked_at < ?')
+    .run(cutoffIso)
+
+  const byCountResult = db
+    .prepare(
+      `DELETE FROM checks
+       WHERE status = 'DOWN'
+         AND id NOT IN (
+           SELECT id FROM checks
+           WHERE status = 'DOWN'
+           ORDER BY id DESC
+           LIMIT ?
+         )`
+    )
+    .run(maxDownChecks)
+
+  return byAgeResult.changes + byCountResult.changes
+}
+
 export function listMonitorsWithStats(db) {
   const monitorsRows = getAllMonitors(db)
 
