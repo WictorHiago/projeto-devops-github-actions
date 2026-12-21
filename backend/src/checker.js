@@ -1,4 +1,4 @@
-import { getAllMonitors, recordCheck } from './db.js'
+import { cleanOldCardsMonitors, getAllMonitors, recordCheck } from './db.js'
 
 export async function checkUrl(url, timeoutMs = 5000) {
   const controller = new AbortController()
@@ -48,4 +48,12 @@ export async function runAllChecks(db, timeoutMs = 5000) {
       recordCheck(db, monitor.id, result)
     })
   )
+}
+
+export async function cleanupOldMonitors(db, maxAgeMs, maxDownChecks) {
+  const removed = cleanOldCardsMonitors(db, maxAgeMs, maxDownChecks)
+  if (removed > 0) {
+    console.log(`Limpeza periódica: ${removed} checagem(ns) antiga(s) removida(s).`)
+  }
+  return removed
 }

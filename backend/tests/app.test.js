@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from '@jest/globals'
 import { createApp } from '../src/app.js'
-import { createDatabase, findDuplicateMonitor } from '../src/db.js'
+import { cleanupOldMonitors } from '../src/checker.js'
+import { createDatabase, createMonitor, findDuplicateMonitor } from '../src/db.js'
 
 function startTestServer(db, checkerFn) {
   const app = createApp(db, { checkerFn })
@@ -130,6 +131,82 @@ describe('Mini UptimeRobot API', () => {
       expect(notFoundRes.status).toBe(404)
     } finally {
       server.close()
+      db.close()
+    }
+  })
+
+  test('cleanupOldMonitors remove apenas checagens antigas e preserva monitores', async () => {
+    const db = createDatabase(':memory:')
+
+    try {
+      const monitor = createMonitor(db, {
+        name: 'API Retenção',
+        url: 'https://example.com',
+      })
+
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString()
+      const now = new Date().toISOString()
+
+      db.prepare(
+        `INSERT INTO checks (monitor_id, status, http_code, latency_ms, message, checked_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(monitor.id, 'DOWN', 500, 120, 'Erro antigo', fiveMinutesAgo)
+
+      db.prepare(
+        `INSERT INTO checks (monitor_id, status, http_code, latency_ms, message, checked_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(monitor.id, 'UP', 200, 45, 'OK', now)
+
+      const removed = await cleanupOldMonitors(db)
+      expect(removed).toBe(1)
+
+      const remainingChecks = db.prepare('SELECT status FROM checks').all()
+      expect(remainingChecks).toEqual([{ status: 'UP' }])
+
+      const remainingMonitors = db.prepare('SELECT id FROM monitors').all()
+      expect(remainingMonitors).toHaveLength(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  test('cleanupOldMonitors mantém apenas os últimos 15 registros DOWN mais recentes', async () => {
+    const db = createDatabase(':memory:')
+
+    try {
+      const monitor = createMonitor(db, {
+        name: 'API Instável',
+        url: 'https://example.com',
+      })
+      const now = new Date().toISOString()
+
+      // Insere 20 falhas recentes e 2 sucessos recentes
+      const insertStmt = db.prepare(
+        `INSERT INTO checks (monitor_id, status, http_code, latency_ms, message, checked_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+
+      for (let i = 1; i <= 20; i += 1) {
+        insertStmt.run(monitor.id, 'DOWN', 500, 100, `Falha ${i}`, now)
+      }
+      insertStmt.run(monitor.id, 'UP', 200, 30, 'OK 1', now)
+      insertStmt.run(monitor.id, 'UP', 200, 30, 'OK 2', now)
+
+      const removed = await cleanupOldMonitors(db)
+      expect(removed).toBe(5)
+
+      const remainingDown = db
+        .prepare("SELECT message FROM checks WHERE status = 'DOWN' ORDER BY id ASC")
+        .all()
+      expect(remainingDown).toHaveLength(15)
+      expect(remainingDown[0].message).toBe('Falha 6')
+      expect(remainingDown[14].message).toBe('Falha 20')
+
+      const remainingUp = db
+        .prepare("SELECT id FROM checks WHERE status = 'UP'")
+        .all()
+      expect(remainingUp).toHaveLength(2)
+    } finally {
       db.close()
     }
   })

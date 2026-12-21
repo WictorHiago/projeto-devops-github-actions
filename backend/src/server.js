@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import cron from 'node-cron'
-import { runAllChecks } from './checker.js'
+import { cleanupOldMonitors, runAllChecks } from './checker.js'
 import { createApp } from './app.js'
 import { createDatabase } from './db.js'
 
@@ -26,5 +26,13 @@ runAllChecks(db).catch((err) => {
 cron.schedule('*/30 * * * * *', () => {
   runAllChecks(db).catch((err) => {
     console.error('Erro na checagem agendada:', err)
+  })
+})
+
+
+// Agenda limpeza periódica a cada 3 minutos (remove checagens mais antigas que 3 minutos)
+cron.schedule('0 */3 * * * *', () => {
+  cleanupOldMonitors(db).catch((err) => {
+    console.error('Erro na limpeza periódica:', err)
   })
 })
