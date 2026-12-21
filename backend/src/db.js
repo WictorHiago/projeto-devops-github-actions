@@ -61,7 +61,7 @@ export function createDatabase(dbPath = ':memory:', { seed = false } = {}) {
 }
 
 export function getAllMonitors(db) {
-  return db.prepar('SELECT id, name, url, created_at FROM monitors ORDER BY id DESC').all()
+  return db.prepare('SELECT id, name, url, created_at FROM monitors ORDER BY id DESC').all()
 }
 
 export function findDuplicateMonitor(db, { name, url }) {
