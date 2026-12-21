@@ -135,7 +135,7 @@ Caso você queira subir o projeto **apenas pelo IP público em HTTP** (sem domí
 ### Este passo a passo da configuração é feito uma única vez na VPS, com Domínio + HTTPS
 
 ### 1. Apontamento DNS
-Crie um registro DNS do tipo **`A`** no seu provedor de domínio apontando o subdomínio desejado (ex.: `miniuptimerobot.wictorh.com.br`) para o IP público da VPS.
+Crie um registro DNS do tipo **`A`** no seu provedor de domínio apontando o subdomínio desejado (ex.: `miniuptime.wictorh.com.br`) para o IP público da VPS.
 
 ### 2. Portas e Firewall (UFW)
 - No `docker-compose.yaml`, o container `frontend` expõe apenas `127.0.0.1:8080:80`, deixando as portas `80` e `443` da VPS livres para o Nginx do sistema (e mantendo `http://localhost:8080/api/health` disponível para o `health-check.sh`).
@@ -156,7 +156,7 @@ Crie o arquivo `/etc/nginx/sites-available/miniuptimerobot`:
 ```nginx
 server {
     listen 80;
-    server_name miniuptimerobot.wictorh.com.br;
+    server_name miniuptime.wictorh.com.br;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -179,7 +179,7 @@ sudo systemctl restart nginx
 ### 4. Certificado SSL (HTTPS) com Certbot
 Emita o certificado e configure o redirecionamento automático de HTTP para HTTPS:
 ```bash
-sudo certbot --nginx -d miniuptimerobot.wictorh.com.br
+sudo certbot --nginx -d miniuptime.wictorh.com.br
 ```
 
 Teste a renovação automática em segundo plano:
