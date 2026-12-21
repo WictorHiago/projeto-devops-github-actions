@@ -89,7 +89,6 @@ jobs:
             set -euo pipefail
             cd ~/mini-uptime
             export DOCKERHUB_USERNAME='${{ secrets.DOCKERHUB_USERNAME }}'
-            export FRONTEND_PORT='80'
             NEW_TAG='${{ needs.build-and-push.outputs.sha_tag }}'
             PREV_TAG=''
 
@@ -101,7 +100,7 @@ jobs:
             docker compose pull backend frontend mock-api
             docker compose up -d --remove-orphans
 
-            if bash scripts/health-check.sh http://localhost/api/health 12 5; then
+            if bash scripts/health-check.sh http://localhost:8080/api/health 12 5; then
               echo \"\$NEW_TAG\" > .last_good_tag
               echo \"Deploy OK! Tag estável salva: \$NEW_TAG\"
             else
@@ -111,7 +110,7 @@ jobs:
                 export IMAGE_TAG=\"\$PREV_TAG\"
                 docker compose pull backend frontend mock-api
                 docker compose up -d --remove-orphans
-                bash scripts/health-check.sh http://localhost/api/health 12 5
+                bash scripts/health-check.sh http://localhost:8080/api/health 12 5
                 echo \"Rollback para \$PREV_TAG concluído. Aplicação restaurada!\"
               else
                 echo \"Nenhuma tag estável anterior encontrada para rollback.\"

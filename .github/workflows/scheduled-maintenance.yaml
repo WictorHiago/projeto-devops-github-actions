@@ -37,7 +37,7 @@ jobs:
 
             if [ -f ~/mini-uptime/scripts/health-check.sh ]; then
               echo '=== Validando saúde da aplicação ==='
-              bash ~/mini-uptime/scripts/health-check.sh http://localhost/api/health 5 3
+              bash ~/mini-uptime/scripts/health-check.sh http://localhost:8080/api/health 5 3
             else
               echo 'Aplicação ainda não deployada em ~/mini-uptime.'
             fi

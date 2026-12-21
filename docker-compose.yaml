@@ -24,7 +24,7 @@ services:
     container_name: mini-uptime-frontend
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       backend:
         condition: service_healthy
