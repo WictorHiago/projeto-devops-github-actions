@@ -1,6 +1,6 @@
 {
   "name": "mini-uptime-backend",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "API REST e agendador de checagem HTTP do Mini UptimeRobot",
   "main": "src/server.js",
   "type": "module",

@@ -90,3 +90,100 @@ cd backend
 npm install
 npm run test:cov
 ```
+
+---
+
+## Deploy em VPS (Nginx + Certbot + Domínio HTTPS)
+
+> **Nota:** toda a configuração de **DNS, UFW, Nginx e Certbot** abaixo é feita **apenas 1 vez** no setup inicial da VPS. Nos deploys seguintes via GitHub Actions, apenas os containers são atualizados atrás da porta interna `127.0.0.1:8080`, mantendo o domínio e o certificado SSL intactos (com renovação automática).
+
+### Comparação: Domínio HTTPS (atual) vs Apenas IP Público (sem SSL)
+
+Caso você queira subir o projeto **apenas pelo IP público em HTTP** (sem domínio e sem instalar Nginx/Certbot na VPS), basta usar estas configurações da **Opção B**:
+
+#### Opção A — Com Domínio + HTTPS (configuração atual)
+- **`docker-compose.yaml`** (`frontend` exposto só localmente para o Nginx da VPS):
+  ```yaml
+  ports:
+    - "127.0.0.1:8080:80"
+  ```
+- **`.github/workflows/cd-deploy.yaml`** e **`scheduled-maintenance.yaml`**:
+  ```bash
+  bash scripts/health-check.sh http://localhost:8080/api/health 12 5
+  ```
+
+#### Opção B — Apenas IP Público via HTTP (sem domínio/SSL)
+- **`docker-compose.yaml`** (`frontend` publicado direto na porta definida por `FRONTEND_PORT`):
+  ```yaml
+  ports:
+    - "${FRONTEND_PORT:-8080}:80"
+  ```
+- **`.github/workflows/cd-deploy.yaml`**:
+  ```bash
+  export FRONTEND_PORT='80'
+  # ...
+  bash scripts/health-check.sh http://localhost/api/health 12 5
+  ```
+- **`.github/workflows/scheduled-maintenance.yaml`**:
+  ```bash
+  bash ~/mini-uptime/scripts/health-check.sh http://localhost/api/health 5 3
+  ```
+  *(Nesse modo não é necessário instalar Nginx nem Certbot na VPS; basta liberar `80/tcp` no UFW e acessar por `http://<IP_PUBLICO_DA_VPS>`).*
+
+---
+
+### Este passo a passo da configuração é feito uma única vez na VPS, com Domínio + HTTPS
+
+### 1. Apontamento DNS
+Crie um registro DNS do tipo **`A`** no seu provedor de domínio apontando o subdomínio desejado (ex.: `miniuptimerobot.wictorh.com.br`) para o IP público da VPS.
+
+### 2. Portas e Firewall (UFW)
+- No `docker-compose.yaml`, o container `frontend` expõe apenas `127.0.0.1:8080:80`, deixando as portas `80` e `443` da VPS livres para o Nginx do sistema (e mantendo `http://localhost:8080/api/health` disponível para o `health-check.sh`).
+- Libere as portas necessárias no firewall da VPS:
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+### 3. Proxy Reverso com Nginx na VPS
+Instale o Nginx e o Certbot:
+```bash
+sudo apt update && sudo apt install -y nginx certbot python3-certbot-nginx
+```
+
+Crie o arquivo `/etc/nginx/sites-available/miniuptimerobot`:
+```nginx
+server {
+    listen 80;
+    server_name miniuptimerobot.wictorh.com.br;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Ative a configuração, valide a sintaxe e recarregue o Nginx:
+```bash
+sudo ln -s /etc/nginx/sites-available/miniuptimerobot /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl restart nginx
+```
+
+### 4. Certificado SSL (HTTPS) com Certbot
+Emita o certificado e configure o redirecionamento automático de HTTP para HTTPS:
+```bash
+sudo certbot --nginx -d miniuptimerobot.wictorh.com.br
+```
+
+Teste a renovação automática em segundo plano:
+```bash
+sudo certbot renew --dry-run
+```
+
