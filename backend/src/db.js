@@ -99,7 +99,7 @@ export function recordCheck(db, monitorId, { status, httpCode, latencyMs, messag
   ).run(monitorId, status, httpCode, latencyMs, message, checkedAt)
 }
 
-const DEFAULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+const DEFAULT_RETENTION_MS = 3 * 60 * 1000
 const DEFAULT_MAX_DOWN_CHECKS = 15
 
 export function cleanOldCardsMonitors(

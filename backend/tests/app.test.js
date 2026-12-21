@@ -144,20 +144,20 @@ describe('Mini UptimeRobot API', () => {
         url: 'https://example.com',
       })
 
-      const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString()
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString()
       const now = new Date().toISOString()
 
       db.prepare(
         `INSERT INTO checks (monitor_id, status, http_code, latency_ms, message, checked_at)
          VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(monitor.id, 'DOWN', 500, 120, 'Erro antigo', tenDaysAgo)
+      ).run(monitor.id, 'DOWN', 500, 120, 'Erro antigo', fiveMinutesAgo)
 
       db.prepare(
         `INSERT INTO checks (monitor_id, status, http_code, latency_ms, message, checked_at)
          VALUES (?, ?, ?, ?, ?, ?)`
       ).run(monitor.id, 'UP', 200, 45, 'OK', now)
 
-      const removed = await cleanupOldMonitors(db, 7 * 24 * 60 * 60 * 1000)
+      const removed = await cleanupOldMonitors(db)
       expect(removed).toBe(1)
 
       const remainingChecks = db.prepare('SELECT status FROM checks').all()

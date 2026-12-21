@@ -30,7 +30,7 @@ cron.schedule('*/30 * * * * *', () => {
 })
 
 
-// Agenda limpeza periódica a cada 3 minutos (remove checagens mais antigas que 7 dias)
+// Agenda limpeza periódica a cada 3 minutos (remove checagens mais antigas que 3 minutos)
 cron.schedule('0 */3 * * * *', () => {
   cleanupOldMonitors(db).catch((err) => {
     console.error('Erro na limpeza periódica:', err)
